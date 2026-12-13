@@ -1,0 +1,275 @@
+{
+  "best_params_rf_all": {
+    "max_depth": 8,
+    "max_features": "sqrt",
+    "min_samples_leaf": 5,
+    "n_estimators": 200
+  },
+  "best_params_rf_ada_tanda": {
+    "max_depth": 12,
+    "max_features": "sqrt",
+    "min_samples_leaf": 2,
+    "n_estimators": 200
+  },
+  "best_rules_baseline_all": {
+    "adc_lvl0_waspada": -1,
+    "adc_lvl1_bahaya": 1300,
+    "adc_lvl1_waspada": 3200,
+    "adc_lvl2_bahaya": 3500,
+    "min_lvl_bahaya": 3
+  },
+  "best_rules_baseline_ada_tanda": {
+    "adc_lvl0_waspada": -1,
+    "adc_lvl1_bahaya": 1300,
+    "adc_lvl1_waspada": 3200,
+    "adc_lvl2_bahaya": 3500,
+    "min_lvl_bahaya": 3
+  },
+  "evaluasi_test_varian_a_semua_baris": {
+    "random_forest": {
+      "accuracy": 0.9067,
+      "macro_f1": 0.8819,
+      "recall_aman": 0.9788,
+      "recall_waspada": 0.6831,
+      "recall_bahaya": 0.9268,
+      "per_kelas": {
+        "Aman": {
+          "precision": 0.85,
+          "recall": 0.9788,
+          "f1": 0.9099,
+          "support": 330
+        },
+        "Waspada": {
+          "precision": 0.9604,
+          "recall": 0.6831,
+          "f1": 0.7984,
+          "support": 142
+        },
+        "Bahaya": {
+          "precision": 0.9483,
+          "recall": 0.9268,
+          "f1": 0.9374,
+          "support": 396
+        }
+      },
+      "confusion_matrix": [
+        [
+          323,
+          2,
+          5
+        ],
+        [
+          30,
+          97,
+          15
+        ],
+        [
+          27,
+          2,
+          367
+        ]
+      ]
+    },
+    "baseline_tuned": {
+      "accuracy": 0.8537,
+      "macro_f1": 0.8405,
+      "recall_aman": 0.9788,
+      "recall_waspada": 0.831,
+      "recall_bahaya": 0.7576,
+      "per_kelas": {
+        "Aman": {
+          "precision": 0.8177,
+          "recall": 0.9788,
+          "f1": 0.891,
+          "support": 330
+        },
+        "Waspada": {
+          "precision": 0.7468,
+          "recall": 0.831,
+          "f1": 0.7867,
+          "support": 142
+        },
+        "Bahaya": {
+          "precision": 0.9524,
+          "recall": 0.7576,
+          "f1": 0.8439,
+          "support": 396
+        }
+      },
+      "confusion_matrix": [
+        [
+          323,
+          4,
+          3
+        ],
+        [
+          12,
+          118,
+          12
+        ],
+        [
+          60,
+          36,
+          300
+        ]
+      ]
+    }
+  },
+  "evaluasi_test_varian_b_ada_tanda": {
+    "random_forest": {
+      "accuracy": 0.9104,
+      "macro_f1": 0.8671,
+      "recall_aman": 0.975,
+      "recall_waspada": 0.5827,
+      "recall_bahaya": 0.9839,
+      "per_kelas": {
+        "Aman": {
+          "precision": 0.8558,
+          "recall": 0.975,
+          "f1": 0.9115,
+          "support": 280
+        },
+        "Waspada": {
+          "precision": 0.9643,
+          "recall": 0.5827,
+          "f1": 0.7265,
+          "support": 139
+        },
+        "Bahaya": {
+          "precision": 0.9434,
+          "recall": 0.9839,
+          "f1": 0.9633,
+          "support": 373
+        }
+      },
+      "confusion_matrix": [
+        [
+          273,
+          3,
+          4
+        ],
+        [
+          40,
+          81,
+          18
+        ],
+        [
+          6,
+          0,
+          367
+        ]
+      ]
+    },
+    "baseline_tuned": {
+      "accuracy": 0.8725,
+      "macro_f1": 0.8594,
+      "recall_aman": 0.975,
+      "recall_waspada": 0.8489,
+      "recall_bahaya": 0.8043,
+      "per_kelas": {
+        "Aman": {
+          "precision": 0.8558,
+          "recall": 0.975,
+          "f1": 0.9115,
+          "support": 280
+        },
+        "Waspada": {
+          "precision": 0.7468,
+          "recall": 0.8489,
+          "f1": 0.7946,
+          "support": 139
+        },
+        "Bahaya": {
+          "precision": 0.9524,
+          "recall": 0.8043,
+          "f1": 0.8721,
+          "support": 373
+        }
+      },
+      "confusion_matrix": [
+        [
+          273,
+          4,
+          3
+        ],
+        [
+          9,
+          118,
+          12
+        ],
+        [
+          37,
+          36,
+          300
+        ]
+      ]
+    }
+  },
+  "error_analysis_bahaya_test": {
+    "total_aktual_bahaya": 396,
+    "total_salah": 29,
+    "salah_jadi_waspada": 2,
+    "salah_jadi_aman_fn_kritis": 27,
+    "fn_kritis_tanpa_tanda": 21,
+    "persen_fn_kritis_tanpa_tanda": 77.78
+  },
+  "cross_validation_5fold_group": {
+    "rf": {
+      "accuracy_mean": 0.8694,
+      "accuracy_std": 0.0343,
+      "macro_f1_mean": 0.8271,
+      "macro_f1_std": 0.0481,
+      "recall_bahaya_mean": 0.8763,
+      "recall_bahaya_std": 0.0201
+    },
+    "baseline": {
+      "accuracy_mean": 0.7949,
+      "accuracy_std": 0.0316,
+      "macro_f1_mean": 0.7547,
+      "macro_f1_std": 0.0481,
+      "recall_bahaya_mean": 0.7276,
+      "recall_bahaya_std": 0.0354
+    }
+  },
+  "lead_time_test": {
+    "jumlah_skenario_test_level3": 4,
+    "rf_skenario_terdeteksi": 4,
+    "rf_rata_lead_time_detik": 213.75,
+    "baseline_skenario_terdeteksi": 4,
+    "baseline_rata_lead_time_detik": 163.75,
+    "detail_per_skenario": [
+      {
+        "scenario_id": "SCN_002",
+        "bulan": "November",
+        "t_level_3_detik": 275,
+        "lead_time_rf_detik": 230.0,
+        "lead_time_baseline_detik": 155.0,
+        "selisih_rf_vs_base_detik": 75.0
+      },
+      {
+        "scenario_id": "SCN_009",
+        "bulan": "Februari",
+        "t_level_3_detik": 280,
+        "lead_time_rf_detik": 240.0,
+        "lead_time_baseline_detik": 190.0,
+        "selisih_rf_vs_base_detik": 50.0
+      },
+      {
+        "scenario_id": "SCN_019",
+        "bulan": "Januari",
+        "t_level_3_detik": 215,
+        "lead_time_rf_detik": 210.0,
+        "lead_time_baseline_detik": 180.0,
+        "selisih_rf_vs_base_detik": 30.0
+      },
+      {
+        "scenario_id": "SCN_039",
+        "bulan": "November",
+        "t_level_3_detik": 180,
+        "lead_time_rf_detik": 175.0,
+        "lead_time_baseline_detik": 130.0,
+        "selisih_rf_vs_base_detik": 45.0
+      }
+    ]
+  }
+}

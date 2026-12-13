@@ -1,0 +1,17 @@
+{
+  "features": [
+    "rain_adc",
+    "xkc1",
+    "xkc2",
+    "xkc3",
+    "level",
+    "laju_naik_level",
+    "durasi_hujan_detik",
+    "akumulasi_hujan"
+  ],
+  "classes": [
+    "Aman",
+    "Waspada",
+    "Bahaya"
+  ]
+}
