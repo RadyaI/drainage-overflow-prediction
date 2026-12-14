@@ -15,7 +15,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-# Firebase Admin SDK (opsional jika belum terinstal/dikonfigurasi)
+from simulasi_service import prediksi_simulasi_realtime
+
 try:
     import firebase_admin
     from firebase_admin import credentials, db as firebase_db
@@ -24,9 +25,6 @@ except ImportError:
     credentials = None
     firebase_db = None
 
-# ==========================================
-# KONFIGURASI & LOGGING
-# ==========================================
 load_dotenv()
 
 logging.basicConfig(
@@ -41,10 +39,10 @@ FEATURES_PATH = BASE_DIR / "models" / "features.json"
 FIREBASE_CRED_PATH = BASE_DIR / os.getenv("FIREBASE_CRED_PATH", "config/serviceAccountKey.json")
 FIREBASE_DB_URL = os.getenv("FIREBASE_DB_URL", "").strip()
 
-DT_DEFAULT = 5  # Interval default pengiriman ESP32 (detik)
-RAIN_ADC_THRESHOLD = 3500  # Di bawah nilai ini dianggap hujan
-MAX_RAIN_INTENSITY_MM_PER_HOUR = 50.0  # Estimasi intensitas hujan lebat saat ADC = 0
-HISTORY_MAXLEN = 500  # Kapasitas riwayat lokal per device_id
+DT_DEFAULT = 5
+RAIN_ADC_THRESHOLD = 3500
+MAX_RAIN_INTENSITY_MM_PER_HOUR = 50.0
+HISTORY_MAXLEN = 500
 
 ACTUATOR_MAP: Dict[str, Dict[str, Any]] = {
     "Aman": {"led": "hijau", "buzzer": False},
@@ -53,9 +51,6 @@ ACTUATOR_MAP: Dict[str, Dict[str, Any]] = {
 }
 
 
-# ==========================================
-# GLOBAL STATE (MODEL, FIREBASE, MEMORI)
-# ==========================================
 class AppState:
     model: Any = None
     features: List[str] = []
@@ -68,14 +63,10 @@ app_state = AppState()
 
 
 class DeviceMemory:
-    """Menyimpan state fitur turunan & riwayat lokal per device_id."""
-
     def __init__(self) -> None:
         self.durasi_hujan_detik: int = 0
         self.akumulasi_hujan: float = 0.0
-        # Buffer (timestamp_epoch, level) untuk menghitung laju_naik_level per 60 detik
         self.level_window: Deque[Tuple[float, int]] = deque(maxlen=60)
-        # Riwayat lengkap hasil prediksi untuk fallback & polling cepat
         self.history: Deque[Dict[str, Any]] = deque(maxlen=HISTORY_MAXLEN)
 
 
@@ -88,9 +79,6 @@ def get_device_memory(device_id: str) -> DeviceMemory:
     return device_states[device_id]
 
 
-# ==========================================
-# INISIALISASI MODEL & FIREBASE
-# ==========================================
 def load_ml_artifacts() -> None:
     try:
         if not MODEL_PATH.exists():
@@ -164,36 +152,40 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS aktif agar siap dihubungkan ke Frontend Web (React/Vue/Next/HTML)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# ==========================================
-# SCHEMA PYDANTIC
-# ==========================================
 class SensorPayload(BaseModel):
     device_id: str = Field(default="esp32-malang-01", min_length=1, max_length=64)
-    rain_adc: int = Field(..., ge=0, le=4095, description="Sensor hujan YL-83 (0=basah penuh, 4095=kering)")
-    xkc1: int = Field(..., ge=0, le=1, description="Sensor level air 1 (0 atau 1)")
-    xkc2: int = Field(..., ge=0, le=1, description="Sensor level air 2 (0 atau 1)")
-    xkc3: int = Field(..., ge=0, le=1, description="Sensor level air 3 (0 atau 1)")
+    rain_adc: int = Field(..., ge=0, le=4095)
+    xkc1: int = Field(..., ge=0, le=1)
+    xkc2: int = Field(..., ge=0, le=1)
+    xkc3: int = Field(..., ge=0, le=1)
 
 
-# ==========================================
-# FEATURE ENGINEERING & INFERENSI
-# ==========================================
+class SimulasiPayload(BaseModel):
+    rain_adc: int = Field(..., ge=0, le=4095)
+    xkc1: int = Field(..., ge=0, le=1)
+    xkc2: int = Field(..., ge=0, le=1)
+    xkc3: int = Field(..., ge=0, le=1)
+    level: int = Field(..., ge=0, le=3)
+    laju_naik_level: float = Field(...)
+    durasi_hujan_detik: int = Field(..., ge=0)
+    akumulasi_hujan: float = Field(..., ge=0.0)
+
+
 def compute_features(payload: SensorPayload, mem: DeviceMemory, now_ts: float) -> Dict[str, float]:
-    # 1. Level air (0 - 3)
     level = int(payload.xkc1 + payload.xkc2 + payload.xkc3)
 
-    # 2. Laju naik level per 60 detik berdasarkan buffer riwayat 60 detik terakhir
-    # Hapus data yang lebih tua dari 60 detik (sisakan minimal 1 titik referensi jika ada)
     while len(mem.level_window) > 1 and (now_ts - mem.level_window[0][0]) > 60.0:
         mem.level_window.popleft()
 
@@ -201,17 +193,14 @@ def compute_features(payload: SensorPayload, mem: DeviceMemory, now_ts: float) -
         laju_naik_level = 0.0
     else:
         oldest_ts, oldest_level = mem.level_window[0]
-        # Gunakan minimal DT_DEFAULT (5 detik) agar klik cepat di Postman tidak membuat laju meledak
         elapsed_sec = max(now_ts - oldest_ts, float(DT_DEFAULT))
         laju_naik_level = round(((level - oldest_level) / elapsed_sec) * 60.0, 4)
 
     mem.level_window.append((now_ts, level))
 
-    # 3. Durasi hujan (detik) & 4. Akumulasi hujan (mm)
     is_raining = payload.rain_adc < RAIN_ADC_THRESHOLD
     if is_raining:
         mem.durasi_hujan_detik += DT_DEFAULT
-        # Konversi linear rain_adc (3500..0) -> intensitas (0..50 mm/jam)
         rain_ratio = (RAIN_ADC_THRESHOLD - payload.rain_adc) / float(RAIN_ADC_THRESHOLD)
         intensity_mm_per_hour = max(0.0, rain_ratio * MAX_RAIN_INTENSITY_MM_PER_HOUR)
         mem.akumulasi_hujan = round(
@@ -240,7 +229,6 @@ def run_prediction(feature_dict: Dict[str, float]) -> Tuple[str, Dict[str, float
             detail="Model ML belum dimuat. Pastikan models/model_rf.joblib dan models/features.json tersedia.",
         )
 
-    # Susun vektor fitur sesuai urutan wajib di features.json
     try:
         feature_vector = np.array([[feature_dict[col] for col in app_state.features]], dtype=float)
     except KeyError as e:
@@ -271,9 +259,6 @@ def sync_to_firebase(device_id: str, record: Dict[str, Any]) -> bool:
         return False
 
 
-# ==========================================
-# ENDPOINTS API
-# ==========================================
 @app.get("/")
 def health_check():
     return {
@@ -293,16 +278,10 @@ def ingest_sensor_data(payload: SensorPayload):
     timestamp_iso = datetime.now(timezone.utc).isoformat()
     mem = get_device_memory(payload.device_id)
 
-    # 1. Hitung fitur turunan
     features = compute_features(payload, mem, now_ts)
-
-    # 2. Jalankan inferensi Random Forest
     status_prediksi, probabilities = run_prediction(features)
-
-    # 3. Tentukan aksi aktuator lokal ESP32
     actuator = ACTUATOR_MAP.get(status_prediksi, {"led": "kuning", "buzzer": False})
 
-    # 4. Susun record lengkap
     record = {
         "device_id": payload.device_id,
         "timestamp": timestamp_iso,
@@ -321,11 +300,8 @@ def ingest_sensor_data(payload: SensorPayload):
         "actuator": actuator,
     }
 
-    # 5. Sinkronisasi Firebase (dengan fallback anti-crash)
     firebase_synced = sync_to_firebase(payload.device_id, record)
     record["firebase_synced"] = firebase_synced
-
-    # 6. Simpan ke memori lokal
     mem.history.append(record)
 
     return record
@@ -333,12 +309,10 @@ def ingest_sensor_data(payload: SensorPayload):
 
 @app.get("/api/latest")
 def get_latest_reading(device_id: str = Query(default="esp32-malang-01")):
-    # Cek memori lokal terlebih dahulu (paling cepat & selalu tersedia)
     mem = device_states.get(device_id)
     if mem and len(mem.history) > 0:
         return mem.history[-1]
 
-    # Fallback baca dari Firebase jika server baru restart
     if app_state.firebase_enabled and firebase_db is not None:
         try:
             data = firebase_db.reference(f"devices/{device_id}/latest").get()
@@ -368,7 +342,6 @@ def get_sensor_history(
             "data": items,
         }
 
-    # Fallback baca dari Firebase jika memori kosong
     if app_state.firebase_enabled and firebase_db is not None:
         try:
             raw = (
@@ -405,3 +378,25 @@ def reset_device_state(device_id: str = Query(default="esp32-malang-01")):
         "device_id": device_id,
         "message": "Buffer durasi_hujan_detik, akumulasi_hujan, laju_naik_level, dan riwayat lokal telah dikosongkan.",
     }
+
+
+@app.post("/api/simulasi/prediksi")
+def run_simulasi_prediksi(payload: SimulasiPayload):
+    if not app_state.model_loaded or app_state.model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Model ML belum dimuat. Pastikan models/model_rf.joblib dan models/features.json tersedia.",
+        )
+
+    try:
+        return prediksi_simulasi_realtime(
+            features=payload.model_dump(),
+            model=app_state.model,
+            feature_names=app_state.features,
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except KeyError as e:
+        raise HTTPException(status_code=500, detail=f"Fitur wajib tidak ditemukan: {e}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
